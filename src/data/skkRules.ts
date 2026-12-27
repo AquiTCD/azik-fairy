@@ -242,11 +242,10 @@ function computeKanaKeys(
   stickyKey: string,
 ): SkkKey[] {
   const all = buildValidKeys(kana, dict);
-  // sticky キーを含まない打ち方があれば優先する（なければ2回押しで入力）
-  const usable = stickyKey ? all.filter(s => !s.includes(stickyKey)) : all;
-  const sequences = usable.length > 0 ? usable : all;
-  const seq = sequences.length > 0
-    ? sequences.reduce((a, b) => (a.length <= b.length ? a : b))
+  // sticky キーを打つ回数が最も少ない打ち方を選び、同数なら短いものにする
+  const stickyCount = (s: string) => (stickyKey ? s.split(stickyKey).length - 1 : 0);
+  const seq = all.length > 0
+    ? all.reduce((a, b) => ((stickyCount(b) - stickyCount(a) || b.length - a.length) < 0 ? b : a))
     : [...kana].map(c => KANA_TO_ROMAJI[c] ?? c).join("");
   return seq.split("").map((k, i) => ({
     key: k,
@@ -278,11 +277,17 @@ export function flattenSentences(
         seg.segmentType === "hiragana" && prevSeg?.segmentType === "kanji";
 
       let keys: SkkKey[];
+      // sticky の登録で打ち方が変わった場合は、JSON のヒントが合わなくなる
+      let hintOutdated = false;
       if (seg.segmentType === "okurigana") {
         keys = seg.keys!;
       } else {
         const kana = seg.segmentType === "kanji" ? (seg.reading ?? seg.display) : seg.display;
         keys = computeKanaKeys(kana, seg.segmentType === "kanji", dict, stickyKey);
+        if (stickyKey) {
+          const original = computeKanaKeys(kana, seg.segmentType === "kanji", effectiveDict, "");
+          hintOutdated = original.map(k => k.key).join("") !== keys.map(k => k.key).join("");
+        }
         if (isHiraganaAfterKanji && keys.length > 0) {
           // 漢字▽モード終了 + 次入力開始を兼ねる Shift（macSKK の挙動に準拠）
           keys = [{ ...keys[0], shift: true }, ...keys.slice(1)];
@@ -296,7 +301,7 @@ export function flattenSentences(
         inputType: seg.inputType ?? "standard",
         keys,
         standardKeyCount: seg.standardKeyCount,
-        hint: seg.hint ?? skkKeysToHint(keys),
+        hint: (hintOutdated ? undefined : seg.hint) ?? skkKeysToHint(keys),
       };
     })
   );

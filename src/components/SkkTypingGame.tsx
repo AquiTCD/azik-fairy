@@ -230,7 +230,10 @@ export default function SkkTypingGame({
       if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape"].includes(e.key)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Space や / などを sticky キーにしても、ブラウザ側の動作が起きないようにする
-      if (e.key.toLowerCase() === settings.skkStickyKey) e.preventDefault();
+      if (e.key.toLowerCase() === settings.skkStickyKey) {
+        e.preventDefault();
+        if (e.repeat) return; // 長押しのリピートは無視する
+      }
       if (!started) {
         setStarted(true);
         startTimer();

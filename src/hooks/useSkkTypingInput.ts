@@ -51,9 +51,11 @@ export function processSkkKey(
     };
   }
 
-  // sticky キーの2回押しは、そのキー自体の入力になる
-  const shifted = isSticky ? false : shiftKey || !!state.stickyPending;
-  const isMatch = key === expected.key && shifted === !!expected.shift;
+  // 記号は Shift の要否が配列（US/JIS）で違うので、Shift 不要の記号では実 Shift を見ない
+  const ignoreRealShift = !expected.shift && !/^[a-z]$/.test(expected.key);
+  const shifted = (!ignoreRealShift && shiftKey) || !!state.stickyPending;
+  // sticky キーの2回押しはそのキー自体の入力。Shift の要否は問わない
+  const isMatch = key === expected.key && (isSticky || shifted === !!expected.shift);
 
   if (!isMatch) {
     return {
@@ -117,7 +119,7 @@ export interface UseSkkTypingInputReturn {
   reset: () => void;
 }
 
-const IGNORED_KEYS = new Set([
+export const IGNORED_KEYS = new Set([
   "Shift", "Control", "Alt", "Meta", "CapsLock",
   "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
   "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
