@@ -13,12 +13,12 @@ export default function AdBanner({ ads, layout = "horizontal" }: AdBannerProps) 
   if (isSimpleTheme(theme)) {
     return (
       <div className="w-full text-left text-xs font-mono opacity-70">
-        <span className="block mb-1">References:</span>
+        <span className="block mb-1">[PR]</span>
         <ul className="flex flex-col gap-1">
           {ads.map(ad => (
             <li key={ad.url + ad.label}>
               <a href={ad.url} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-100">
-                [Reference] {ad.label}
+                [PR] {ad.label}
               </a>
             </li>
           ))}
@@ -34,7 +34,7 @@ export default function AdBanner({ ads, layout = "horizontal" }: AdBannerProps) 
 
   return (
     <div className={`w-full ${padding} bg-zinc-950 border-2 border-dashed border-green-800 rounded text-center`}>
-      <span className="text-[10px] text-zinc-500 block mb-2 font-bold tracking-wider">💡 PICK UP FOR TYPISTS:</span>
+      <span className="text-[10px] text-zinc-500 block mb-2 font-bold tracking-wider">[PR] 💡 PICK UP FOR TYPISTS:</span>
       <div className={innerList}>
         {ads.map(ad => (
           <a
