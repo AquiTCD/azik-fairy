@@ -130,3 +130,39 @@ describe("processSkkKey", () => {
     expect(result.allCompleted).toBe(true);
   });
 });
+
+describe("processSkkKey: sticky shift", () => {
+  const words = [makeWord([{ key: "k", shift: true }, { key: "a" }, { key: ";" }])];
+  const press = (state: SkkKeyState, key: string, shift = false, sticky = ";") =>
+    processSkkKey(state, key, shift, words, sticky);
+
+  it("sticky キーの次の打鍵は Shift 扱いになる（打鍵数には数えない）", () => {
+    const pending = press(initialState(), ";").nextState;
+    expect(pending.stickyPending).toBe(true);
+    const r = press(pending, "k");
+    expect(r.isMiss).toBe(false);
+    expect(r.nextState).toMatchObject({ keyIndex: 1, totalKeys: 1, stickyPending: false });
+  });
+
+  it("通常の Shift も使える", () => {
+    expect(press(initialState(), "K", true).isMiss).toBe(false);
+  });
+
+  it("2回押しで sticky キー自体を入力できる", () => {
+    const state = { ...initialState(), keyIndex: 2 };
+    const r = press(press(state, ";").nextState, ";");
+    expect(r.isMiss).toBe(false);
+    expect(r.wordCompleted).toBe(true);
+  });
+
+  it("Shift 不要の位置で使うとミスになり、待ち状態は解除される", () => {
+    const state = { ...initialState(), keyIndex: 1 };
+    const r = press(press(state, ";").nextState, "a");
+    expect(r.isMiss).toBe(true);
+    expect(r.nextState.stickyPending).toBe(false);
+  });
+
+  it("英字を登録した場合、Shift+その英字は通常の入力になる", () => {
+    expect(press(initialState(), "K", true, "k").nextState.keyIndex).toBe(1);
+  });
+});

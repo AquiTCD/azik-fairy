@@ -4,10 +4,11 @@ import React, { useState, useCallback } from "react";
 import { GameSettings, UiTheme } from "@/types/game";
 import { SoundThemeName, playPreview } from "@/hooks/useAzikSound";
 import { AZIK_DICTIONARY } from "@/data/azikRules";
-import { UserDictConfig } from "@/data/userDictConfig";
+import { applyUserDictConfig, UserDictConfig } from "@/data/userDictConfig";
 import GameButton from "@/components/GameButton";
 import FairyScreenLayout from "@/components/FairyScreenLayout";
 import AzikKeyConfigTable from "@/components/AzikKeyConfigTable";
+import StickyKeySetting from "@/components/StickyKeySetting";
 
 const THEME_OPTIONS: { value: UiTheme; label: string }[] = [
   { value: "default", label: "Default (Retro Pop)" },
@@ -37,7 +38,7 @@ export default function Settings({ settings, onUpdateSettings, onThemeChange, on
     playPreview(settings.soundTheme, vol);
   }, [settings, onUpdateSettings]);
 
-  const toggleSetting = (key: keyof Omit<GameSettings, "wordsPerSession" | "keyboardLayout" | "soundTheme" | "soundVolume">) => {
+  const toggleSetting = (key: keyof Omit<GameSettings, "wordsPerSession" | "keyboardLayout" | "soundTheme" | "soundVolume" | "skkStickyKey">) => {
     onUpdateSettings({
       ...settings,
       [key]: !settings[key],
@@ -287,6 +288,16 @@ export default function Settings({ settings, onUpdateSettings, onThemeChange, on
                 基礎〜特殊の練習ステージのみ適用。ランダムサンプリングで件数を制限します。実戦は50件固定、お題は全件通し。
               </p>
             </div>
+          </div>
+
+          {/* SKK セクション */}
+          <div className="flex flex-col gap-3 mt-2 border-t border-zinc-700 pt-4">
+            <h3 className="text-sm font-bold font-pixel text-purple-300">■ SKK CONFIG</h3>
+            <StickyKeySetting
+              stickyKey={settings.skkStickyKey}
+              dict={applyUserDictConfig(AZIK_DICTIONARY, userDictConfig ?? {})}
+              onChange={skkStickyKey => onUpdateSettings({ ...settings, skkStickyKey })}
+            />
           </div>
 
           {/* MY AZIK CONFIG セクション */}

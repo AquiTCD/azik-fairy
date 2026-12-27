@@ -1,6 +1,7 @@
 // SKK送りがなシミュレーション用の型定義とルール定数
 
 import { buildValidKeys, AzikMapping, AZIK_DICTIONARY } from "./azikRules";
+import { applyStickyKeyToDict } from "../utils/skkStickyKey";
 
 export interface SkkKey {
   key: string;      // lowercase (例: "k", "p", "i")
@@ -238,10 +239,13 @@ function computeKanaKeys(
   kana: string,
   isKanji: boolean,
   dict: Record<string, AzikMapping>,
+  stickyKey: string,
 ): SkkKey[] {
-  const sequences = buildValidKeys(kana, dict);
-  const seq = sequences.length > 0
-    ? sequences.reduce((a, b) => (a.length <= b.length ? a : b))
+  const all = buildValidKeys(kana, dict);
+  // sticky キーを打つ回数が最も少ない打ち方を選び、同数なら短いものにする
+  const stickyCount = (s: string) => (stickyKey ? s.split(stickyKey).length - 1 : 0);
+  const seq = all.length > 0
+    ? all.reduce((a, b) => ((stickyCount(b) - stickyCount(a) || b.length - a.length) < 0 ? b : a))
     : [...kana].map(c => KANA_TO_ROMAJI[c] ?? c).join("");
   return seq.split("").map((k, i) => ({
     key: k,
@@ -263,7 +267,9 @@ function skkKeysToHint(keys: SkkKey[]): string {
 export function flattenSentences(
   sentences: SkkSentence[],
   effectiveDict: Record<string, AzikMapping> = AZIK_DICTIONARY,
+  stickyKey: string = "",
 ): SkkTypingWord[] {
+  const dict = applyStickyKeyToDict(effectiveDict, stickyKey);
   return sentences.flatMap(s =>
     s.segments.map((seg, segIndex) => {
       const prevSeg = segIndex > 0 ? s.segments[segIndex - 1] : null;
@@ -271,11 +277,17 @@ export function flattenSentences(
         seg.segmentType === "hiragana" && prevSeg?.segmentType === "kanji";
 
       let keys: SkkKey[];
+      // sticky の登録で打ち方が変わった場合は、JSON のヒントが合わなくなる
+      let hintOutdated = false;
       if (seg.segmentType === "okurigana") {
         keys = seg.keys!;
       } else {
         const kana = seg.segmentType === "kanji" ? (seg.reading ?? seg.display) : seg.display;
-        keys = computeKanaKeys(kana, seg.segmentType === "kanji", effectiveDict);
+        keys = computeKanaKeys(kana, seg.segmentType === "kanji", dict, stickyKey);
+        if (stickyKey) {
+          const original = computeKanaKeys(kana, seg.segmentType === "kanji", effectiveDict, "");
+          hintOutdated = original.map(k => k.key).join("") !== keys.map(k => k.key).join("");
+        }
         if (isHiraganaAfterKanji && keys.length > 0) {
           // 漢字▽モード終了 + 次入力開始を兼ねる Shift（macSKK の挙動に準拠）
           keys = [{ ...keys[0], shift: true }, ...keys.slice(1)];
@@ -289,7 +301,7 @@ export function flattenSentences(
         inputType: seg.inputType ?? "standard",
         keys,
         standardKeyCount: seg.standardKeyCount,
-        hint: seg.hint ?? skkKeysToHint(keys),
+        hint: (hintOutdated ? undefined : seg.hint) ?? skkKeysToHint(keys),
       };
     })
   );

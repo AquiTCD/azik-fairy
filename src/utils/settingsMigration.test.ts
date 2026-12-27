@@ -14,6 +14,7 @@ const DEFAULTS: GameSettings = {
   ghostRaceEnabled: true,
   theme: "default",
   simpleSoundVolume: 0,
+  skkStickyKey: "",
 };
 
 describe("migrateSettings", () => {

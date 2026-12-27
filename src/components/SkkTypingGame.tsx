@@ -13,6 +13,7 @@ import GameButton from "./GameButton";
 import { useAzikSound } from "@/hooks/useAzikSound";
 import VolumeControl from "@/components/VolumeControl";
 import KeyboardDiagram from "./KeyboardDiagram";
+import { stickyKeyLabel } from "@/utils/skkStickyKey";
 import { getRank } from "@/utils/gameLogic";
 import { COMMENT_IDS_BY_RANK } from "@/data/resultComments";
 import { useTheme, isSimpleTheme } from "@/contexts/ThemeContext";
@@ -28,8 +29,9 @@ interface SkkTypingGameProps {
 
 // ---------- 小コンポーネント ----------
 
-function KeyChip({ skkKey, active, done }: { skkKey: SkkKey; active: boolean; done: boolean }) {
-  const label = skkKey.shift ? `Shift+${skkKey.key.toUpperCase()}` : skkKey.key.toUpperCase();
+function KeyChip({ skkKey, active, done, stickyKey }: { skkKey: SkkKey; active: boolean; done: boolean; stickyKey: string }) {
+  const upper = skkKey.key.toUpperCase();
+  const label = skkKey.shift ? `Shift+${upper}` : skkKey.key === stickyKey ? `${upper}×2` : upper;
   const base = "inline-flex items-center px-2 py-1 rounded text-sm font-pixel font-bold border transition-all shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]";
   const color = done
     ? "border-green-600 bg-green-900/40 text-green-400"
@@ -61,7 +63,7 @@ function getSegmentType(word: SkkTypingWord): "hiragana" | "kanji" | "okurigana"
   return "hiragana";
 }
 
-function SegmentDetail({ word, keyIndex }: { word: SkkTypingWord; keyIndex: number }) {
+function SegmentDetail({ word, keyIndex, stickyKey }: { word: SkkTypingWord; keyIndex: number; stickyKey: string }) {
   const type = getSegmentType(word);
 
   return (
@@ -98,7 +100,7 @@ function SegmentDetail({ word, keyIndex }: { word: SkkTypingWord; keyIndex: numb
       {/* キーチップ */}
       <div className="flex gap-2 items-center flex-wrap justify-center">
         {word.keys.map((k, i) => (
-          <KeyChip key={i} skkKey={k} active={i === keyIndex} done={i < keyIndex} />
+          <KeyChip key={i} skkKey={k} active={i === keyIndex} done={i < keyIndex} stickyKey={stickyKey} />
         ))}
       </div>
 
@@ -152,8 +154,8 @@ export default function SkkTypingGame({
 
   // selectedSentences → 平坦化した SkkTypingWord[]（hookに渡す）
   const words: SkkTypingWord[] = useMemo(
-    () => flattenSentences(selectedSentences, effectiveDict),
-    [selectedSentences, effectiveDict],
+    () => flattenSentences(selectedSentences, effectiveDict, settings.skkStickyKey),
+    [selectedSentences, effectiveDict, settings.skkStickyKey],
   );
 
   // 各文の開始インデックスを記録
@@ -166,8 +168,8 @@ export default function SkkTypingGame({
     });
   }, [selectedSentences]);
 
-  const { currentWordIndex, currentKeyIndex, isMiss, isCompleted, stats, handleKeyDown } =
-    useSkkTypingInput(words);
+  const { currentWordIndex, currentKeyIndex, isMiss, isCompleted, stats, stickyPending, handleKeyDown } =
+    useSkkTypingInput(words, settings.skkStickyKey);
 
   // 現在の文
   const currentSentenceMeta = sentenceBoundaries.find(
@@ -227,6 +229,11 @@ export default function SkkTypingGame({
       if (isCompleted) return;
       if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape"].includes(e.key)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Space や / などを sticky キーにしても、ブラウザ側の動作が起きないようにする
+      if (e.key.toLowerCase() === settings.skkStickyKey) {
+        e.preventDefault();
+        if (e.repeat) return; // 長押しのリピートは無視する
+      }
       if (!started) {
         setStarted(true);
         startTimer();
@@ -236,7 +243,7 @@ export default function SkkTypingGame({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stage, started, isCompleted, handleKeyDown, startTimer]);
+  }, [stage, started, isCompleted, handleKeyDown, startTimer, settings.skkStickyKey]);
 
   // 正誤フィードバック
   useEffect(() => {
@@ -326,7 +333,7 @@ export default function SkkTypingGame({
         {/* セグメント詳細 */}
         <div className="min-h-[120px] flex items-center justify-center">
           {currentWord ? (
-            <SegmentDetail word={currentWord} keyIndex={currentKeyIndex} />
+            <SegmentDetail word={currentWord} keyIndex={currentKeyIndex} stickyKey={settings.skkStickyKey} />
           ) : (
             <div className="text-center space-y-3">
               <div className="text-3xl font-pixel text-green-400 animate-pulse">COMPLETE!</div>
@@ -334,6 +341,12 @@ export default function SkkTypingGame({
             </div>
           )}
         </div>
+
+        {settings.skkStickyKey && (
+          <div className={`text-center text-xs font-pixel text-yellow-300 ${stickyPending ? "" : "invisible"}`}>
+            STICKY SHIFT ON
+          </div>
+        )}
 
         {/* キーガイド / 未スタートガイド（キーボードを常にDOMに残してinvisibleで高さ確保）*/}
         <div className="relative flex flex-col items-center w-full">
@@ -359,6 +372,9 @@ export default function SkkTypingGame({
               <div className="text-xs text-zinc-500 text-center space-y-1.5 border border-zinc-700 rounded-lg p-3 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] w-full">
                 <p><span className="text-yellow-400">Shift+最初のキー</span> = 変換開始（ひらがなはそのまま）</p>
                 <p><span className="text-green-400">Shift+最後のキー</span> = 送りがなトリガー（AZIK）</p>
+                {settings.skkStickyKey && (
+                  <p><span className="text-yellow-400">{stickyKeyLabel(settings.skkStickyKey)}</span> を押すと次のキーが Shift 扱い（sticky shift）</p>
+                )}
                 <p className="text-zinc-600 mt-1">キーを押すとスタート</p>
               </div>
             </div>

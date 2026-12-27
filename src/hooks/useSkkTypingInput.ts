@@ -10,6 +10,8 @@ export interface SkkKeyState {
   keyIndex: number;
   missCount: number;
   totalKeys: number;
+  /** sticky shift を押して、次の打鍵を待っている状態 */
+  stickyPending?: boolean;
 }
 
 export interface SkkKeyResult {
@@ -28,6 +30,7 @@ export function processSkkKey(
   rawKey: string,
   shiftKey: boolean,
   words: SkkTypingWord[],
+  stickyKey: string = "",
 ): SkkKeyResult {
   const word = words[state.wordIndex];
   if (!word) {
@@ -37,11 +40,26 @@ export function processSkkKey(
   const key = rawKey.toLowerCase();
   const expected: SkkKey = word.keys[state.keyIndex];
 
-  const isMatch = key === expected.key && !!shiftKey === !!expected.shift;
+  // Shift+英字は通常の Shift 入力として扱う（記号は Shift が必要な配列があるため区別しない）
+  const isSticky = stickyKey !== "" && key === stickyKey && !(shiftKey && /^[a-z]$/.test(key));
+  if (isSticky && !state.stickyPending) {
+    return {
+      nextState: { ...state, stickyPending: true },
+      isMiss: false,
+      wordCompleted: false,
+      allCompleted: false,
+    };
+  }
+
+  // 記号は Shift の要否が配列（US/JIS）で違うので、Shift 不要の記号では実 Shift を見ない
+  const ignoreRealShift = !expected.shift && !/^[a-z]$/.test(expected.key);
+  const shifted = (!ignoreRealShift && shiftKey) || !!state.stickyPending;
+  // sticky キーの2回押しはそのキー自体の入力。Shift の要否は問わない
+  const isMatch = key === expected.key && (isSticky || shifted === !!expected.shift);
 
   if (!isMatch) {
     return {
-      nextState: { ...state, missCount: state.missCount + 1 },
+      nextState: { ...state, missCount: state.missCount + 1, stickyPending: false },
       isMiss: true,
       wordCompleted: false,
       allCompleted: false,
@@ -54,7 +72,7 @@ export function processSkkKey(
 
   if (!wordCompleted) {
     return {
-      nextState: { ...state, keyIndex: nextKeyIndex, totalKeys: nextTotalKeys },
+      nextState: { ...state, keyIndex: nextKeyIndex, totalKeys: nextTotalKeys, stickyPending: false },
       isMiss: false,
       wordCompleted: false,
       allCompleted: false,
@@ -96,17 +114,18 @@ export interface UseSkkTypingInputReturn {
   isMiss: boolean;
   isCompleted: boolean;
   stats: SkkTypingStats;
+  stickyPending: boolean;
   handleKeyDown: (e: KeyboardEvent) => void;
   reset: () => void;
 }
 
-const IGNORED_KEYS = new Set([
+export const IGNORED_KEYS = new Set([
   "Shift", "Control", "Alt", "Meta", "CapsLock",
   "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
   "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 ]);
 
-export function useSkkTypingInput(words: SkkTypingWord[]): UseSkkTypingInputReturn {
+export function useSkkTypingInput(words: SkkTypingWord[], stickyKey: string = ""): UseSkkTypingInputReturn {
   const [keyState, setKeyState] = useState<SkkKeyState>({
     wordIndex: 0,
     keyIndex: 0,
@@ -124,7 +143,7 @@ export function useSkkTypingInput(words: SkkTypingWord[]): UseSkkTypingInputRetu
     if (IGNORED_KEYS.has(e.key)) return;
 
     setKeyState(prev => {
-      const result = processSkkKey(prev, e.key, e.shiftKey, words);
+      const result = processSkkKey(prev, e.key, e.shiftKey, words, stickyKey);
 
       if (result.isMiss) {
         setIsMiss(true);
@@ -140,7 +159,7 @@ export function useSkkTypingInput(words: SkkTypingWord[]): UseSkkTypingInputRetu
 
       return result.nextState;
     });
-  }, [isCompleted, words]);
+  }, [isCompleted, words, stickyKey]);
 
   const reset = useCallback(() => {
     setKeyState({ wordIndex: 0, keyIndex: 0, missCount: 0, totalKeys: 0 });
@@ -164,6 +183,7 @@ export function useSkkTypingInput(words: SkkTypingWord[]): UseSkkTypingInputRetu
       savedKeys: Math.max(0, savedKeys),
       azikRatio,
     },
+    stickyPending: !!keyState.stickyPending,
     handleKeyDown,
     reset,
   };

@@ -1,4 +1,5 @@
 import { GameSettings } from "@/types/game";
+import { toStickyKey } from "./skkStickyKey";
 
 /**
  * Migrates raw parsed settings JSON from localStorage to the current GameSettings shape.
@@ -22,6 +23,12 @@ export function migrateSettings(raw: Record<string, unknown>, defaults: GameSett
   }
   if (patched.soundTheme === "default") {
     patched.soundTheme = "soft";
+  }
+
+  // 不正な値は未使用に戻す
+  if ("skkStickyKey" in patched) {
+    const value = patched.skkStickyKey;
+    patched.skkStickyKey = typeof value === "string" ? (toStickyKey(value) ?? "") : "";
   }
 
   // soundEnabled was removed: migrate to soundVolume
