@@ -13,6 +13,13 @@ type TabType = "ABOUT_AZIK" | "GAME_RULES" | "CUSTOM_RULES" | "FAQ" | "CHANGELOG
 
 const CHANGELOG = [
   {
+    version: "v1.13.0",
+    date: "2026-12-27",
+    items: [
+      "SKK モードが sticky shift に対応",
+    ],
+  },
+  {
     version: "v1.12.0",
     date: "2026-07-23",
     items: [
