@@ -31,6 +31,8 @@ export interface GameSettings {
   theme: UiTheme;
   /** "simple" テーマの音量バックアップ。soundVolume とのスワップは themeVolumeGroup.ts を参照。 */
   simpleSoundVolume: number;
+  /** SKK モードの sticky shift キー。空文字は未使用。 */
+  skkStickyKey: string;
 }
 
 export interface StageProgress {

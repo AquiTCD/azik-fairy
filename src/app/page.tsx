@@ -131,6 +131,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   ghostRaceEnabled: true,
   theme: "default",
   simpleSoundVolume: 0,
+  skkStickyKey: "",
 };
 
 const SIMPLE_OVERRIDES =
